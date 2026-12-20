@@ -1,4 +1,4 @@
-const CACHE = 'manman-tidy-byok-v2';
+const CACHE = 'manman-tidy-byok-v3';
 const APP_ASSETS = ['./', './index.html', './style.css', './app.js', './byok_direct_overlay.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
