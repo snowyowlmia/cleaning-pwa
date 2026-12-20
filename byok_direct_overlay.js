@@ -1,30 +1,27 @@
 // BYOK direct mode: the user-provided key exists only in this JavaScript realm.
 (() => {
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
-  let pageKey = '';
+  const KEY_STORAGE = 'slowTidyGeminiByokKey';
+  const readStoredKey = () => { try { const value = localStorage.getItem(KEY_STORAGE); return typeof value === 'string' && value.length >= 10 && value.length <= 512 ? value : ''; } catch { return ''; } };
+  let pageKey = readStoredKey();
   const statusButton = document.querySelector('#visionStatusBtn');
   const oldDialog = document.querySelector('#visionDialog');
   if (oldDialog) oldDialog.remove();
-  statusButton.textContent = 'Gemini：本页未启用';
+  statusButton.textContent = pageKey ? 'Gemini：本机已启用' : 'Gemini：未启用';
   const dialog = document.createElement('dialog');
   dialog.id = 'byokDialog';
-  dialog.innerHTML = '<form method="dialog"><button class="dialog-close" value="cancel" aria-label="关闭">×</button><p class="eyebrow">你的 Gemini Key</p><h2>仅在这次打开的页面中使用</h2><p class="dialog-help">不会写入浏览器存储、Cookie、网址、文件或日志。页面脚本、浏览器扩展或恶意脚本仍可能读取页面内存；请只在你信任的 HTTPS 页面使用。</p><label>Gemini API Key<input id="byokKeyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴你自己的 Key"></label><button class="start-button" id="byokEnableBtn" type="button">仅本页面启用</button><button class="text-button" id="byokClearBtn" type="button">取消并清除本页 Key</button><p class="dialog-help" id="byokStatus" aria-live="polite">尚未输入 Key。</p></form>';
+  dialog.innerHTML = '<form method="dialog"><button class="dialog-close" value="cancel" aria-label="关闭">×</button><p class="eyebrow">你的 Gemini Key</p><h2>保存在这台设备的当前站点中</h2><p class="dialog-help">只存于当前浏览器/PWA 的同源本机站点存储，不会写入仓库、服务端、网址、日志或缓存。设备使用者或同站脚本可能读取它；清理站点数据会删除它。Safari 标签页与“添加到主屏幕”的 App 可能各需设置一次。</p><label>Gemini API Key<input id="byokKeyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴你自己的 Key"></label><button class="start-button" id="byokEnableBtn" type="button">保存并启用</button><button class="text-button" id="byokClearBtn" type="button">彻底删除本机 Key</button><p class="dialog-help" id="byokStatus" aria-live="polite">'+(pageKey?'已有本机 Key；输入新 Key 会替换它。':'尚未保存 Key。')+'</p></form>';
   document.body.append(dialog);
   const keyInput = dialog.querySelector('#byokKeyInput');
   const keyStatus = dialog.querySelector('#byokStatus');
-  const clearKey = message => { pageKey = ''; keyInput.value = ''; statusButton.textContent = 'Gemini：本页未启用'; keyStatus.textContent = message || '本页 Key 已清除。'; };
+  const clearKey = () => { let deleted = false; try { localStorage.removeItem(KEY_STORAGE); deleted = localStorage.getItem(KEY_STORAGE) === null; } catch {} if (!deleted) { keyInput.value = ''; keyStatus.textContent = '无法确认本机 Key 已删除；当前状态未改变。'; return; } pageKey = ''; keyInput.value = ''; statusButton.textContent = 'Gemini：未启用'; keyStatus.textContent = '本机 Key 已彻底删除。'; };
   statusButton.onclick = () => { dialog.showModal(); keyInput.focus(); };
   dialog.querySelector('#byokEnableBtn').onclick = () => {
     const candidate = keyInput.value.trim();
     if (candidate.length < 10 || candidate.length > 512) { keyStatus.textContent = '请检查 Key 后再试。'; return; }
-    pageKey = candidate;
-    keyInput.value = '';
-    statusButton.textContent = 'Gemini：仅本页已启用';
-    keyStatus.textContent = 'Key 只在当前页面内存中；刷新、关闭或点击清除后会消失。';
-    dialog.close();
+    try { localStorage.setItem(KEY_STORAGE, candidate); if (readStoredKey() !== candidate) throw Error('storage'); pageKey = candidate; keyInput.value = ''; statusButton.textContent = 'Gemini：本机已启用'; keyStatus.textContent = '已保存到当前浏览器/PWA 的本机站点存储；下次打开会自动启用。'; dialog.close(); } catch { pageKey = readStoredKey(); keyInput.value = ''; statusButton.textContent = pageKey ? 'Gemini：本机已启用' : 'Gemini：未启用'; keyStatus.textContent = '未能保存 Key；没有改变现有本机 Key。'; }
   };
-  dialog.querySelector('#byokClearBtn').onclick = () => clearKey();
-  addEventListener('pagehide', () => clearKey('页面已离开，本页 Key 已清除。'));
+  dialog.querySelector('#byokClearBtn').onclick = clearKey;
   const responseItems = data => {
     const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
     const parsed = JSON.parse(text.replace(/^```json\s*|\s*```$/g, ''));

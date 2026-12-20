@@ -8,7 +8,7 @@ let state;try{state=JSON.parse(localStorage.getItem(STORAGE))||{areas:defaults,a
 state.areas||=defaults;state.active||=state.areas[0]?.id;state.memories||=[];state.sessions||=[];state.drafts||={};state.vision||={lastStatus:'未检查'};
 let working={before:null,after:null,items:[],source:'manual'},toastTimer;
 const $=s=>document.querySelector(s),uid=()=>Date.now()+'-'+Math.random().toString(36).slice(2,7);
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 if(/iPhone|iPad|iPod/i.test(navigator.userAgent)&&!navigator.standalone)$('#installNote').hidden=false;
 const save=()=>{try{localStorage.setItem(STORAGE,JSON.stringify(state));return true}catch(error){setTimeout(()=>toast('本机存储空间不足，当前修改未能保存。可先减少照片记录后重试。'),0);return false}};
 const cur=()=>state.areas.find(a=>a.id===state.active)||state.areas[0];
