@@ -30,7 +30,7 @@
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.groups)) throw Error('invalid-plan');
     const names = new Set(), groups = [], items = [];
     parsed.groups.slice(0, 6).forEach((raw, groupIndex) => {
-      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items) || !['container', 'surface'].includes(raw.kind)) return;
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items) || !['container', 'surface', 'location'].includes(raw.kind)) return;
       let name = safeText(raw.name, 40);
       if (raw.kind === 'surface') name = '桌面常用区';
       if (!name) return;
@@ -38,12 +38,14 @@
       while (names.has(unique)) unique = name.slice(0, 36) + number++;
       names.add(unique);
       const group = { id: 'suggestion-' + groupIndex + '-' + uid(), kind: raw.kind, name: unique };
-      const groupItems = raw.items.slice(0, 12).filter(item => item && typeof item === 'object').map(item => ({
-        name: safeText(item.name, 80), category: cats.includes(item.category) ? item.category : '未分类'
-      })).filter(item => item.name);
+      const groupItems = raw.items.slice(0, 12).filter(item => item && typeof item === 'object').map(item => {
+        const brandStatus = ['visible', 'possible'].includes(item.brandStatus) ? item.brandStatus : '';
+        const placementOptions = Array.isArray(item.placementOptions) ? item.placementOptions.slice(0, 2).filter(place => place && typeof place === 'object').map(place => ({ name: safeText(place.name, 40), kind: ['container', 'surface', 'location'].includes(place.kind) ? place.kind : 'location' })).filter(place => place.name) : [];
+        return { name: safeText(item.name, 80), description: safeText(item.description, 180), brand: safeText(item.brand, 60), brandStatus, placementOptions, category: cats.includes(item.category) ? item.category : '未分类' };
+      }).filter(item => item.name);
       if (!groupItems.length) return;
       groups.push(group);
-      groupItems.forEach(item => items.push({ id: uid(), ...item, destination: group.kind === 'surface' ? SURFACE : group.name, suggestionGroup: group.id }));
+      groupItems.forEach(item => items.push({ id: uid(), ...item, destination: group.kind === 'surface' ? SURFACE : group.name, destinationKind: group.kind, suggestionGroup: group.id }));
     });
     if (!items.length) throw Error('invalid-plan');
     return { groups, items: items.slice(0, 12) };
@@ -56,7 +58,7 @@
     $('#analysisStatus').textContent = '正在发送这张前照给 Google Gemini…';
     try {
       const payload = { contents: [{ role: 'user', parts: [
-        { text: '识别这张家庭收拾照片中实际可见、适合收纳的物品或小物品组，并给出可修改的初步摆放建议。只输出 JSON：{"groups":[{"kind":"container或surface","name":"有意义的盒名，如化妆品盒1、电子产品盒1；surface 固定写桌面常用区","items":[{"name":"具体可见物品或小组","category":"衣物配件|化妆护肤|文具纸品|电子配件|厨房用品|玩具杂物|未分类"}]}]}。最多 6 组、12 项。container 表示建议准备一个收纳盒；同类物品多时可给化妆品盒1/2等不同名称。surface 仅表示“可能方便随手取用”的桌面建议；照片不能证明实际使用频率。不要建议丢弃、捐赠、购买，也不要声称已经整理完成。' },
+        { text: '识别这张家庭收拾照片中实际可见、适合收纳的每一件物品或不可分开的紧密小组，并给出可修改的初步摆放建议。只输出 JSON：{"groups":[{"kind":"container|surface|location","name":"container 用有意义盒名，如化妆品盒1；surface 固定写桌面常用区；location 写位置，如床上或衣橱","items":[{"name":"尽可能具体的物品标题或名称","description":"仅根据照片中可见文字、封面、颜色、形状写的简短说明","brand":"可见或可能的品牌；没有则空字符串","brandStatus":"visible|possible|空字符串","placementOptions":[{"name":"最多两个可选位置或容器","kind":"container|surface|location"}],"category":"衣物配件|化妆护肤|文具纸品|电子配件|厨房用品|玩具杂物|未分类"}]}]}。最多 6 组、12 项。对每一项都尽量具体：封面文字清楚时 name 用完整书名（如 Peppa’s Chinese New Year），不要只写“绘本”；产品或 keyboard 有可辨认型号/类型时写入 name；衣物、容器等写可见特征。description 只陈述照片能支持的线索。品牌文字清楚时填 brand 且 brandStatus=visible；仅凭外观推测时填 brand 且 brandStatus=possible，并在 description 开头写“可能：”；线索不足则 brand 为空，绝不硬猜或编造。无法读清时说明“文字/型号不清”，仍给出基于可见外观的名称。location 是合适的位置（例如枕头可建议床上，也可在 placementOptions 提供衣橱），绝不能当作收纳盒或长期容器记忆。container 表示建议准备或使用具体收纳盒；同类物品多时可给化妆品盒1/2等不同名称。surface 仅表示“可能方便随手取用”的桌面建议；照片不能证明实际使用频率。不要建议丢弃、捐赠、购买，也不要声称已经整理完成。' },
         { inline_data: { mime_type: working.before.split(';', 1)[0].replace('data:', ''), data: working.before.split(',', 2)[1] } }
       ] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } };
       const response = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': pageKey }, body: JSON.stringify(payload) });
